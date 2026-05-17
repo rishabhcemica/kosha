@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rishabh/kosha/internal/category"
+	"github.com/rishabh/kosha/internal/parser"
 	"github.com/rishabh/kosha/internal/transaction"
 )
 
@@ -16,10 +17,17 @@ type Repo interface {
 	RecentByUser(ctx context.Context, limit int) ([]transaction.Transaction, error)
 }
 
-type Handler struct {
-	repo Repo
-	loc  *time.Location
+type Parser interface {
+	Parse(ctx context.Context, text string, now time.Time) (parser.Result, error)
 }
+
+type Handler struct {
+	repo   Repo
+	loc    *time.Location
+	parser Parser
+}
+
+func (h *Handler) SetParser(p Parser) { h.parser = p }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
@@ -82,6 +90,36 @@ func (h *Handler) recordTx(ctx context.Context, dir transaction.Direction, args 
 		verb = "Received"
 	}
 	return fmt.Sprintf("Recorded. %s ₹%.2f on %s.", verb, rupees, cat), nil
+}
+
+func (h *Handler) HandleFreeform(ctx context.Context, text string) (string, error) {
+	if h.parser == nil {
+		return "I can only understand slash commands right now. Try /spend 100 food snack or /help.", nil
+	}
+	res, err := h.parser.Parse(ctx, text, time.Now().In(h.loc))
+	if err != nil {
+		return "Sorry, my brain is unavailable right now. Try /spend or /list.", nil
+	}
+	switch res.Kind {
+	case parser.ResultRecord:
+		if _, err := h.repo.Create(ctx, res.Tx); err != nil {
+			return "", fmt.Errorf("repo create: %w", err)
+		}
+		verb := "Spent"
+		if res.Tx.Direction == transaction.Credit {
+			verb = "Received"
+		}
+		return fmt.Sprintf("Recorded. %s ₹%.2f on %s (%s).",
+			verb, float64(res.Tx.Amount)/100, res.Tx.Category, res.Tx.OccurredAt.In(h.loc).Format("02 Jan")), nil
+	case parser.ResultQuery:
+		return "Analysis features are coming in a later release. For now I can only record transactions.", nil
+	default:
+		reason := res.Reason
+		if reason == "" {
+			reason = "I couldn't parse that"
+		}
+		return reason + ". Try /spend 100 food snack — or /help.", nil
+	}
 }
 
 func (h *Handler) list(ctx context.Context) (string, error) {

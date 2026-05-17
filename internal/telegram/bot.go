@@ -54,8 +54,16 @@ func (b *Bot) Run(ctx context.Context) error {
 
 func (b *Bot) dispatch(ctx context.Context, m *tgbotapi.Message) {
 	text := strings.TrimSpace(m.Text)
-	cmd, args := splitCommand(text)
-	reply, err := b.handler.HandleCommand(ctx, cmd, args)
+	var reply string
+	var err error
+	if strings.HasPrefix(text, "/") {
+		cmd, args := splitCommand(text)
+		reply, err = b.handler.HandleCommand(ctx, cmd, args)
+	} else if text != "" {
+		reply, err = b.handler.HandleFreeform(ctx, text)
+	} else {
+		return
+	}
 	if err != nil {
 		b.log.Error("handler error", "err", err)
 		reply = "Sorry, something went wrong."
