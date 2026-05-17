@@ -1,0 +1,48 @@
+{{ define "home.html" }}
+{{ template "header" . }}
+
+<h1 class="text-2xl font-semibold mb-4">{{ .CurrentMonthLabel }}</h1>
+
+<div class="grid grid-cols-2 gap-3 mb-6">
+  <div class="bg-white rounded-lg p-4 shadow-sm">
+    <div class="text-xs uppercase tracking-wide text-slate-500">Net worth</div>
+    <div class="text-xl font-semibold mt-1">{{ rupees .NetWorth }}</div>
+  </div>
+  <div class="bg-white rounded-lg p-4 shadow-sm">
+    <div class="text-xs uppercase tracking-wide text-slate-500">Spending</div>
+    <div class="text-xl font-semibold mt-1">{{ rupees .MonthSpending }}</div>
+  </div>
+  <div class="bg-white rounded-lg p-4 shadow-sm">
+    <div class="text-xs uppercase tracking-wide text-slate-500">Income</div>
+    <div class="text-xl font-semibold mt-1">{{ rupees .MonthIncome }}</div>
+  </div>
+  <div class="bg-white rounded-lg p-4 shadow-sm">
+    <div class="text-xs uppercase tracking-wide text-slate-500">Net cash flow</div>
+    <div class="text-xl font-semibold mt-1 {{ if lt .MonthNet 0.0 }}text-rose-600{{ else }}text-emerald-600{{ end }}">
+      {{ rupees .MonthNet }}
+    </div>
+  </div>
+</div>
+
+{{ if .Goal }}
+<div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 mb-6">
+  <div class="text-xs uppercase tracking-wide text-emerald-700">Active goal</div>
+  <div class="font-medium mt-1">{{ .Goal.Kind }} — {{ rupees .GoalTargetRupees }}</div>
+  <div class="text-sm text-slate-600 mt-1">{{ .Goal.Description }}</div>
+</div>
+{{ end }}
+
+<h2 class="text-lg font-semibold mb-2">Spending by category</h2>
+<div class="bg-white rounded-lg shadow-sm divide-y divide-slate-100">
+  {{ range .SpendingByCat }}
+  <div class="flex items-center justify-between px-4 py-3">
+    <span class="text-slate-700">{{ .Name }}</span>
+    <span class="font-medium">{{ rupees .Value }}</span>
+  </div>
+  {{ else }}
+  <div class="px-4 py-6 text-center text-slate-500">No spending this month.</div>
+  {{ end }}
+</div>
+
+{{ template "footer" . }}
+{{ end }}
