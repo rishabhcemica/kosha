@@ -10,6 +10,8 @@ import (
 
 	"github.com/rishabh/kosha/internal/config"
 	"github.com/rishabh/kosha/internal/db"
+	"github.com/rishabh/kosha/internal/llm"
+	"github.com/rishabh/kosha/internal/parser"
 	"github.com/rishabh/kosha/internal/telegram"
 	"github.com/rishabh/kosha/internal/transaction"
 )
@@ -45,6 +47,14 @@ func main() {
 
 	repo := transaction.NewRepo(pool)
 	handler := telegram.NewHandler(repo, loc)
+
+	llmClient := llm.NewClient(llm.Options{
+		BaseURL: cfg.OpenRouterBaseURL,
+		APIKey:  cfg.OpenRouterAPIKey,
+		Model:   cfg.ParserModel,
+	})
+	handler.SetParser(parser.New(llmClient, loc))
+
 	bot, err := telegram.NewBot(cfg.TelegramBotToken, cfg.TelegramAllowedUserID, handler, log)
 	if err != nil {
 		log.Error("bot init", "err", err)
