@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rishabh/kosha/internal/analyst"
 	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/category"
@@ -16,6 +17,15 @@ import (
 	"github.com/rishabh/kosha/internal/recurring"
 	"github.com/rishabh/kosha/internal/transaction"
 )
+
+type AnalystService interface {
+	Answer(ctx context.Context, question string, snap analyst.Snapshot) (string, error)
+	Suggest(ctx context.Context, snap analyst.Snapshot) (string, error)
+}
+
+type SnapshotBuilder interface {
+	Build(ctx context.Context, now time.Time) (analyst.Snapshot, error)
+}
 
 type Repo interface {
 	Create(ctx context.Context, t transaction.Transaction) (int64, error)
@@ -59,22 +69,26 @@ type GoalRepo interface {
 }
 
 type Handler struct {
-	repo      Repo
-	loc       *time.Location
-	parser    Parser
-	invest    InvestRepo
-	rules     RuleRepo
-	assets    AssetRepo
-	analytics Analytics
-	goals     GoalRepo
+	repo            Repo
+	loc             *time.Location
+	parser          Parser
+	invest          InvestRepo
+	rules           RuleRepo
+	assets          AssetRepo
+	analytics       Analytics
+	goals           GoalRepo
+	analyst         AnalystService
+	snapshotBuilder SnapshotBuilder
 }
 
-func (h *Handler) SetParser(p Parser)         { h.parser = p }
-func (h *Handler) SetInvestRepo(r InvestRepo) { h.invest = r }
-func (h *Handler) SetRuleRepo(r RuleRepo)     { h.rules = r }
-func (h *Handler) SetAssetRepo(r AssetRepo)   { h.assets = r }
-func (h *Handler) SetAnalytics(a Analytics)   { h.analytics = a }
-func (h *Handler) SetGoalRepo(r GoalRepo)     { h.goals = r }
+func (h *Handler) SetParser(p Parser)                    { h.parser = p }
+func (h *Handler) SetInvestRepo(r InvestRepo)            { h.invest = r }
+func (h *Handler) SetRuleRepo(r RuleRepo)                { h.rules = r }
+func (h *Handler) SetAssetRepo(r AssetRepo)              { h.assets = r }
+func (h *Handler) SetAnalytics(a Analytics)              { h.analytics = a }
+func (h *Handler) SetGoalRepo(r GoalRepo)                { h.goals = r }
+func (h *Handler) SetAnalyst(a AnalystService)           { h.analyst = a }
+func (h *Handler) SetSnapshotBuilder(b SnapshotBuilder)  { h.snapshotBuilder = b }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
@@ -105,6 +119,7 @@ const helpText = `Kosha commands:
 /forecast spending|cashflow|invest [years] — range forecast
 /goal-set <kind> <rupees> <description>
 /goal-show — show current goal
+/suggest — prescriptive recommendation toward your goal
 /help — this message`
 
 func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, error) {
@@ -153,6 +168,8 @@ func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, 
 		return h.handleGoalSet(ctx, args)
 	case "/goal-show":
 		return h.handleGoalShow(ctx)
+	case "/suggest":
+		return h.handleSuggest(ctx)
 	default:
 		return helpText, nil
 	}
@@ -213,7 +230,18 @@ func (h *Handler) HandleFreeform(ctx context.Context, text string) (string, erro
 		return fmt.Sprintf("Recorded. %s ₹%.2f on %s (%s).",
 			verb, float64(res.Tx.Amount)/100, res.Tx.Category, res.Tx.OccurredAt.In(h.loc).Format("02 Jan")), nil
 	case parser.ResultQuery:
-		return "Analysis features are coming in a later release. For now I can only record transactions.", nil
+		if h.analyst == nil || h.snapshotBuilder == nil {
+			return "Analysis not configured yet.", nil
+		}
+		snap, err := h.snapshotBuilder.Build(ctx, time.Now().In(h.loc))
+		if err != nil {
+			return "", fmt.Errorf("snapshot: %w", err)
+		}
+		ans, err := h.analyst.Answer(ctx, text, snap)
+		if err != nil {
+			return "Sorry, I couldn't answer that right now.", nil
+		}
+		return ans, nil
 	default:
 		reason := res.Reason
 		if reason == "" {

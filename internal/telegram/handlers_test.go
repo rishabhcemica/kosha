@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rishabh/kosha/internal/analyst"
 	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/goal"
@@ -565,5 +566,61 @@ func TestHandleGoalShow_Active(t *testing.T) {
 	reply, _ := h.HandleCommand(context.Background(), "/goal-show", "")
 	if !strings.Contains(reply, "₹20000") {
 		t.Errorf("reply = %q", reply)
+	}
+}
+
+// ---- analyst fakes ----
+
+type fakeAnalyst struct {
+	answer  string
+	suggest string
+	called  string
+}
+
+func (f *fakeAnalyst) Answer(ctx context.Context, q string, snap analyst.Snapshot) (string, error) {
+	f.called = "answer:" + q
+	return f.answer, nil
+}
+
+func (f *fakeAnalyst) Suggest(ctx context.Context, snap analyst.Snapshot) (string, error) {
+	f.called = "suggest"
+	return f.suggest, nil
+}
+
+type fakeSnapshotBuilder struct{ snap analyst.Snapshot }
+
+func (f *fakeSnapshotBuilder) Build(ctx context.Context, now time.Time) (analyst.Snapshot, error) {
+	return f.snap, nil
+}
+
+func TestHandleSuggest(t *testing.T) {
+	an := &fakeAnalyst{suggest: "Cut food by ₹2000"}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalyst(an)
+	h.SetSnapshotBuilder(&fakeSnapshotBuilder{})
+
+	reply, _ := h.HandleCommand(context.Background(), "/suggest", "")
+	if !strings.Contains(reply, "Cut food") {
+		t.Errorf("reply = %q", reply)
+	}
+	if an.called != "suggest" {
+		t.Errorf("called = %q", an.called)
+	}
+}
+
+func TestHandleFreeform_QueryRoutesToAnalyst(t *testing.T) {
+	repo := &fakeRepo{}
+	an := &fakeAnalyst{answer: "You spent ₹5000 on food"}
+	h := NewHandler(repo, time.UTC)
+	h.SetParser(&fakeParser{res: parser.Result{Kind: parser.ResultQuery}})
+	h.SetAnalyst(an)
+	h.SetSnapshotBuilder(&fakeSnapshotBuilder{})
+
+	reply, _ := h.HandleFreeform(context.Background(), "how much on food this month")
+	if !strings.Contains(reply, "5000") {
+		t.Errorf("reply = %q", reply)
+	}
+	if !strings.HasPrefix(an.called, "answer:") {
+		t.Errorf("called = %q", an.called)
 	}
 }
