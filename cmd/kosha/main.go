@@ -10,12 +10,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/config"
 	"github.com/rishabh/kosha/internal/db"
 	khttp "github.com/rishabh/kosha/internal/http"
 	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/llm"
 	"github.com/rishabh/kosha/internal/parser"
+	"github.com/rishabh/kosha/internal/pricer"
 	"github.com/rishabh/kosha/internal/recurring"
 	"github.com/rishabh/kosha/internal/telegram"
 	"github.com/rishabh/kosha/internal/transaction"
@@ -53,6 +55,7 @@ func main() {
 	repo := transaction.NewRepo(pool)
 	investRepo := investment.NewRepo(pool)
 	ruleRepo := recurring.NewRepo(pool)
+	assetRepo := asset.NewRepo(pool)
 	handler := telegram.NewHandler(repo, loc)
 
 	llmClient := llm.NewClient(llm.Options{
@@ -64,6 +67,7 @@ func main() {
 	handler.SetParser(parserInst)
 	handler.SetInvestRepo(investRepo)
 	handler.SetRuleRepo(ruleRepo)
+	handler.SetAssetRepo(assetRepo)
 
 	bot, err := telegram.NewBot(cfg.TelegramBotToken, cfg.TelegramAllowedUserID, handler, log)
 	if err != nil {
@@ -75,11 +79,13 @@ func main() {
 	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, log)
 
 	scheduler := recurring.NewScheduler(ruleRepo, investRepo, log)
+	mfClient := pricer.NewMFAPIClient(pricer.DefaultMFAPIBaseURL)
+	priceService := pricer.NewService(assetRepo, mfClient, log)
 
 	log.Info("kosha starting")
 
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 
 	var botErr, httpErr error
 	go func() {
@@ -96,6 +102,11 @@ func main() {
 		defer wg.Done()
 		defer cancel()
 		scheduler.Loop(ctx, time.Hour, nil)
+	}()
+	go func() {
+		defer wg.Done()
+		defer cancel()
+		priceService.Loop(ctx, 24*time.Hour)
 	}()
 	wg.Wait()
 
