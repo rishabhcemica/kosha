@@ -62,11 +62,11 @@ type Handler struct {
 	analytics Analytics
 }
 
-func (h *Handler) SetParser(p Parser)           { h.parser = p }
-func (h *Handler) SetInvestRepo(r InvestRepo)   { h.invest = r }
-func (h *Handler) SetRuleRepo(r RuleRepo)       { h.rules = r }
-func (h *Handler) SetAssetRepo(r AssetRepo)     { h.assets = r }
-func (h *Handler) SetAnalytics(a Analytics)     { h.analytics = a }
+func (h *Handler) SetParser(p Parser)         { h.parser = p }
+func (h *Handler) SetInvestRepo(r InvestRepo) { h.invest = r }
+func (h *Handler) SetRuleRepo(r RuleRepo)     { h.rules = r }
+func (h *Handler) SetAssetRepo(r AssetRepo)   { h.assets = r }
+func (h *Handler) SetAnalytics(a Analytics)   { h.analytics = a }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
