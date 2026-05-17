@@ -19,6 +19,8 @@ type Config struct {
 	OpenRouterBaseURL     string
 	ParserModel           string
 	ReasonerModel         string
+	HTTPPort              string
+	SMSWebhookSecret      string
 }
 
 func Load() (Config, error) {
@@ -61,6 +63,12 @@ func Load() (Config, error) {
 	c.OpenRouterBaseURL = orDefault(os.Getenv("OPENROUTER_BASE_URL"), "https://openrouter.ai/api/v1")
 	c.ParserModel = orDefault(os.Getenv("KOSHA_PARSER_MODEL"), "anthropic/claude-haiku-4-5")
 	c.ReasonerModel = orDefault(os.Getenv("KOSHA_REASONER_MODEL"), "anthropic/claude-opus-4-7")
+
+	c.HTTPPort = orDefault(os.Getenv("HTTP_PORT"), "8080")
+	c.SMSWebhookSecret = os.Getenv("SMS_WEBHOOK_SECRET")
+	if c.SMSWebhookSecret == "" {
+		return c, fmt.Errorf("SMS_WEBHOOK_SECRET is required")
+	}
 
 	return c, nil
 }

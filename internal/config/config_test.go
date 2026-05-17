@@ -28,6 +28,7 @@ func TestLoad_HappyPath(t *testing.T) {
 	t.Setenv("POSTGRES_USER", "u")
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "key")
+	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
 
 	c, err := Load()
 	if err != nil {
@@ -54,6 +55,7 @@ func TestLoad_LLMDefaults(t *testing.T) {
 	t.Setenv("POSTGRES_USER", "u")
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "key")
+	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
 
 	c, err := Load()
 	if err != nil {
@@ -82,9 +84,50 @@ func TestLoad_MissingOpenRouterKey(t *testing.T) {
 	t.Setenv("POSTGRES_USER", "u")
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "")
+	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
 
 	_, err := Load()
 	if err == nil {
 		t.Fatal("expected error for missing OPENROUTER_API_KEY, got nil")
+	}
+}
+
+func TestLoad_HTTPDefaults(t *testing.T) {
+	t.Setenv("TELEGRAM_BOT_TOKEN", "abc")
+	t.Setenv("TELEGRAM_ALLOWED_USER_ID", "42")
+	t.Setenv("POSTGRES_HOST", "h")
+	t.Setenv("POSTGRES_PORT", "5432")
+	t.Setenv("POSTGRES_DB", "d")
+	t.Setenv("POSTGRES_USER", "u")
+	t.Setenv("POSTGRES_PASSWORD", "p")
+	t.Setenv("OPENROUTER_API_KEY", "k")
+	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
+
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if c.HTTPPort != "8080" {
+		t.Errorf("HTTPPort default = %q, want 8080", c.HTTPPort)
+	}
+	if c.SMSWebhookSecret != "shh" {
+		t.Errorf("SMSWebhookSecret = %q, want shh", c.SMSWebhookSecret)
+	}
+}
+
+func TestLoad_MissingSMSSecret(t *testing.T) {
+	t.Setenv("TELEGRAM_BOT_TOKEN", "abc")
+	t.Setenv("TELEGRAM_ALLOWED_USER_ID", "42")
+	t.Setenv("POSTGRES_HOST", "h")
+	t.Setenv("POSTGRES_PORT", "5432")
+	t.Setenv("POSTGRES_DB", "d")
+	t.Setenv("POSTGRES_USER", "u")
+	t.Setenv("POSTGRES_PASSWORD", "p")
+	t.Setenv("OPENROUTER_API_KEY", "k")
+	t.Setenv("SMS_WEBHOOK_SECRET", "")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("expected error for missing SMS_WEBHOOK_SECRET")
 	}
 }
