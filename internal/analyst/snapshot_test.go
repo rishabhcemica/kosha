@@ -10,10 +10,10 @@ import (
 )
 
 type fakeAnalytics struct {
-	spending  map[string]float64
-	cashflow  []analytics.MonthCashFlow
-	series    []float64
-	netWorth  float64
+	spending map[string]float64
+	cashflow []analytics.MonthCashFlow
+	series   []float64
+	netWorth float64
 }
 
 func (f *fakeAnalytics) SpendingByCategory(ctx context.Context, m time.Time) (map[string]float64, error) {

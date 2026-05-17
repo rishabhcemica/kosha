@@ -82,15 +82,15 @@ type Handler struct {
 	digester        Digester
 }
 
-func (h *Handler) SetParser(p Parser)                    { h.parser = p }
-func (h *Handler) SetInvestRepo(r InvestRepo)            { h.invest = r }
-func (h *Handler) SetRuleRepo(r RuleRepo)                { h.rules = r }
-func (h *Handler) SetAssetRepo(r AssetRepo)              { h.assets = r }
-func (h *Handler) SetAnalytics(a Analytics)              { h.analytics = a }
-func (h *Handler) SetGoalRepo(r GoalRepo)                { h.goals = r }
-func (h *Handler) SetAnalyst(a AnalystService)           { h.analyst = a }
-func (h *Handler) SetSnapshotBuilder(b SnapshotBuilder)  { h.snapshotBuilder = b }
-func (h *Handler) SetDigester(d Digester)                { h.digester = d }
+func (h *Handler) SetParser(p Parser)                   { h.parser = p }
+func (h *Handler) SetInvestRepo(r InvestRepo)           { h.invest = r }
+func (h *Handler) SetRuleRepo(r RuleRepo)               { h.rules = r }
+func (h *Handler) SetAssetRepo(r AssetRepo)             { h.assets = r }
+func (h *Handler) SetAnalytics(a Analytics)             { h.analytics = a }
+func (h *Handler) SetGoalRepo(r GoalRepo)               { h.goals = r }
+func (h *Handler) SetAnalyst(a AnalystService)          { h.analyst = a }
+func (h *Handler) SetSnapshotBuilder(b SnapshotBuilder) { h.snapshotBuilder = b }
+func (h *Handler) SetDigester(d Digester)               { h.digester = d }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
