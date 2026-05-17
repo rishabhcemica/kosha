@@ -1,0 +1,14 @@
+# Example Caddyfile for fronting Kosha with automatic HTTPS via Let's Encrypt.
+# Replace kosha.example.com with your actual domain.
+#
+# Place at /etc/caddy/Caddyfile and reload:
+#     sudo systemctl reload caddy
+
+kosha.example.com {
+    encode gzip
+
+    # Strict transport security
+    header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    reverse_proxy 127.0.0.1:8080
+}
