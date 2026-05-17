@@ -13,8 +13,10 @@ import (
 	"github.com/rishabh/kosha/internal/config"
 	"github.com/rishabh/kosha/internal/db"
 	khttp "github.com/rishabh/kosha/internal/http"
+	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/llm"
 	"github.com/rishabh/kosha/internal/parser"
+	"github.com/rishabh/kosha/internal/recurring"
 	"github.com/rishabh/kosha/internal/telegram"
 	"github.com/rishabh/kosha/internal/transaction"
 )
@@ -49,6 +51,8 @@ func main() {
 	}
 
 	repo := transaction.NewRepo(pool)
+	investRepo := investment.NewRepo(pool)
+	ruleRepo := recurring.NewRepo(pool)
 	handler := telegram.NewHandler(repo, loc)
 
 	llmClient := llm.NewClient(llm.Options{
@@ -58,6 +62,8 @@ func main() {
 	})
 	parserInst := parser.New(llmClient, loc)
 	handler.SetParser(parserInst)
+	handler.SetInvestRepo(investRepo)
+	handler.SetRuleRepo(ruleRepo)
 
 	bot, err := telegram.NewBot(cfg.TelegramBotToken, cfg.TelegramAllowedUserID, handler, log)
 	if err != nil {
@@ -68,10 +74,12 @@ func main() {
 	smsHandler := khttp.NewSMSHandler(repo, parserInst, cfg.SMSWebhookSecret)
 	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, log)
 
+	scheduler := recurring.NewScheduler(ruleRepo, investRepo, log)
+
 	log.Info("kosha starting")
 
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(3)
 
 	var botErr, httpErr error
 	go func() {
@@ -83,6 +91,11 @@ func main() {
 		defer wg.Done()
 		defer cancel()
 		httpErr = httpServer.Run(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		defer cancel()
+		scheduler.Loop(ctx, time.Hour, nil)
 	}()
 	wg.Wait()
 
