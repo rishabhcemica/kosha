@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/category"
 	"github.com/rishabh/kosha/internal/investment"
@@ -44,19 +45,28 @@ type AssetRepo interface {
 	PortfolioBreakdown(ctx context.Context) (map[string]float64, error)
 }
 
-type Handler struct {
-	repo   Repo
-	loc    *time.Location
-	parser Parser
-	invest InvestRepo
-	rules  RuleRepo
-	assets AssetRepo
+type Analytics interface {
+	SpendingByCategory(ctx context.Context, monthStart time.Time) (map[string]float64, error)
+	CashFlow(ctx context.Context, monthsBack int, asOf time.Time) ([]analytics.MonthCashFlow, error)
+	MonthlySpendSeries(ctx context.Context, monthsBack int, asOf time.Time) ([]float64, error)
+	NetWorth(ctx context.Context) (float64, error)
 }
 
-func (h *Handler) SetParser(p Parser)         { h.parser = p }
-func (h *Handler) SetInvestRepo(r InvestRepo) { h.invest = r }
-func (h *Handler) SetRuleRepo(r RuleRepo)     { h.rules = r }
-func (h *Handler) SetAssetRepo(r AssetRepo)   { h.assets = r }
+type Handler struct {
+	repo      Repo
+	loc       *time.Location
+	parser    Parser
+	invest    InvestRepo
+	rules     RuleRepo
+	assets    AssetRepo
+	analytics Analytics
+}
+
+func (h *Handler) SetParser(p Parser)           { h.parser = p }
+func (h *Handler) SetInvestRepo(r InvestRepo)   { h.invest = r }
+func (h *Handler) SetRuleRepo(r RuleRepo)       { h.rules = r }
+func (h *Handler) SetAssetRepo(r AssetRepo)     { h.assets = r }
+func (h *Handler) SetAnalytics(a Analytics)     { h.analytics = a }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
@@ -81,6 +91,10 @@ const helpText = `Kosha commands:
 /asset-set-value <id> <rupees>
 /asset-remove <id>
 /portfolio — total portfolio value
+/analyze [n] — spending breakdown (n months ago, default 0)
+/cashflow [n] — last n months cash flow (default 6)
+/networth — total portfolio value
+/forecast spending|cashflow|invest [years] — range forecast
 /help — this message`
 
 func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, error) {
@@ -117,6 +131,12 @@ func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, 
 		return h.handleAssetRemove(ctx, args)
 	case "/portfolio":
 		return h.handlePortfolio(ctx)
+	case "/analyze":
+		return h.handleAnalyze(ctx, args)
+	case "/cashflow":
+		return h.handleCashFlow(ctx, args)
+	case "/networth":
+		return h.handleNetWorth(ctx)
 	default:
 		return helpText, nil
 	}

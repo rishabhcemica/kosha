@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/parser"
@@ -398,5 +399,86 @@ func TestHandleAssetList_Empty(t *testing.T) {
 	reply, _ := h.HandleCommand(context.Background(), "/asset-list", "")
 	if !strings.Contains(strings.ToLower(reply), "no assets yet") {
 		t.Errorf("reply = %q", reply)
+	}
+}
+
+// ---- analytics fakes ----
+
+type fakeAnalytics struct {
+	spending map[string]float64
+	cashflow []analytics.MonthCashFlow
+	series   []float64
+	netWorth float64
+	calls    int
+}
+
+func (f *fakeAnalytics) SpendingByCategory(ctx context.Context, monthStart time.Time) (map[string]float64, error) {
+	f.calls++
+	return f.spending, nil
+}
+func (f *fakeAnalytics) CashFlow(ctx context.Context, monthsBack int, asOf time.Time) ([]analytics.MonthCashFlow, error) {
+	return f.cashflow, nil
+}
+func (f *fakeAnalytics) MonthlySpendSeries(ctx context.Context, monthsBack int, asOf time.Time) ([]float64, error) {
+	return f.series, nil
+}
+func (f *fakeAnalytics) NetWorth(ctx context.Context) (float64, error) {
+	return f.netWorth, nil
+}
+
+func TestHandleAnalyze(t *testing.T) {
+	fa := &fakeAnalytics{spending: map[string]float64{"food": 500, "shopping": 1200}}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalytics(fa)
+
+	reply, _ := h.HandleCommand(context.Background(), "/analyze", "")
+	if !strings.Contains(reply, "food") || !strings.Contains(reply, "₹1200") {
+		t.Errorf("reply = %q", reply)
+	}
+	if !strings.Contains(reply, "Total: ₹1700") {
+		t.Errorf("total missing: %q", reply)
+	}
+}
+
+func TestHandleAnalyze_PastMonth(t *testing.T) {
+	fa := &fakeAnalytics{spending: map[string]float64{"food": 100}}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalytics(fa)
+
+	if _, err := h.HandleCommand(context.Background(), "/analyze", "2"); err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if fa.calls != 1 {
+		t.Errorf("calls = %d", fa.calls)
+	}
+}
+
+func TestHandleCashFlow(t *testing.T) {
+	fa := &fakeAnalytics{cashflow: []analytics.MonthCashFlow{
+		{Month: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), CreditsRupees: 50000, DebitsRupees: 30000},
+	}}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalytics(fa)
+
+	reply, _ := h.HandleCommand(context.Background(), "/cashflow", "")
+	if !strings.Contains(reply, "Apr 2026") {
+		t.Errorf("reply = %q, want month", reply)
+	}
+	if !strings.Contains(reply, "₹50000") {
+		t.Errorf("reply = %q, want credits", reply)
+	}
+	if !strings.Contains(reply, "net ₹20000") {
+		t.Errorf("reply = %q, want net", reply)
+	}
+}
+
+func TestHandleNetWorth(t *testing.T) {
+	fa := &fakeAnalytics{netWorth: 1500000}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalytics(fa)
+
+	reply, _ := h.HandleCommand(context.Background(), "/networth", "")
+	if !strings.Contains(reply, "₹1500000") {
+		t.Errorf("reply = %q, want net worth", reply)
 	}
 }
