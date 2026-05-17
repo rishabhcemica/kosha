@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/parser"
 	"github.com/rishabh/kosha/internal/recurring"
@@ -281,5 +282,121 @@ func TestHandleSipList_Empty(t *testing.T) {
 	reply, _ := h.HandleCommand(context.Background(), "/sip-list", "")
 	if !strings.Contains(strings.ToLower(reply), "no active sips") {
 		t.Errorf("reply = %q, want 'no active sips' message", reply)
+	}
+}
+
+// ---- asset fakes ----
+
+type fakeAssetRepo struct {
+	created   []asset.Asset
+	active    []asset.Asset
+	breakdown map[string]float64
+	deact     []int64
+	setVal    []struct {
+		id    int64
+		paise int64
+	}
+}
+
+func (f *fakeAssetRepo) Create(ctx context.Context, a asset.Asset) (int64, error) {
+	f.created = append(f.created, a)
+	return int64(len(f.created)), nil
+}
+func (f *fakeAssetRepo) ListActive(ctx context.Context) ([]asset.Asset, error) {
+	return f.active, nil
+}
+func (f *fakeAssetRepo) Get(ctx context.Context, id int64) (asset.Asset, error) {
+	return asset.Asset{ID: id}, nil
+}
+func (f *fakeAssetRepo) Deactivate(ctx context.Context, id int64) error {
+	f.deact = append(f.deact, id)
+	return nil
+}
+func (f *fakeAssetRepo) SetManualValue(ctx context.Context, id int64, paise int64) error {
+	f.setVal = append(f.setVal, struct {
+		id    int64
+		paise int64
+	}{id, paise})
+	return nil
+}
+func (f *fakeAssetRepo) PortfolioBreakdown(ctx context.Context) (map[string]float64, error) {
+	return f.breakdown, nil
+}
+
+func TestHandleAssetAddManual(t *testing.T) {
+	ar := &fakeAssetRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAssetRepo(ar)
+
+	reply, _ := h.HandleCommand(context.Background(), "/asset-add", "property bangalore_flat 5000000")
+	if !strings.Contains(reply, "Asset 1 added") {
+		t.Errorf("reply = %q", reply)
+	}
+	if len(ar.created) != 1 {
+		t.Fatalf("created = %d", len(ar.created))
+	}
+	got := ar.created[0]
+	if got.Kind != asset.Property || got.Name != "bangalore flat" || got.ManualValuePaise == nil || *got.ManualValuePaise != 500000000 {
+		t.Errorf("asset mismatch: %+v val=%v", got, got.ManualValuePaise)
+	}
+}
+
+func TestHandleAssetAddMF(t *testing.T) {
+	ar := &fakeAssetRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAssetRepo(ar)
+
+	reply, _ := h.HandleCommand(context.Background(), "/asset-add-mf", "120503 Axis_Bluechip 12.345")
+	if !strings.Contains(reply, "Mutual fund asset 1") {
+		t.Errorf("reply = %q", reply)
+	}
+	if len(ar.created) != 1 {
+		t.Fatalf("created = %d", len(ar.created))
+	}
+	got := ar.created[0]
+	if got.Kind != asset.MutualFund || got.ExternalID != "120503" || got.Name != "Axis Bluechip" || got.Quantity != 12.345 {
+		t.Errorf("asset mismatch: %+v", got)
+	}
+}
+
+func TestHandleAssetSetValue(t *testing.T) {
+	ar := &fakeAssetRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAssetRepo(ar)
+
+	reply, _ := h.HandleCommand(context.Background(), "/asset-set-value", "3 25000")
+	if !strings.Contains(reply, "₹25000") {
+		t.Errorf("reply = %q", reply)
+	}
+	if len(ar.setVal) != 1 || ar.setVal[0].id != 3 || ar.setVal[0].paise != 2500000 {
+		t.Errorf("setVal = %+v", ar.setVal)
+	}
+}
+
+func TestHandlePortfolio(t *testing.T) {
+	ar := &fakeAssetRepo{breakdown: map[string]float64{
+		"mutual_fund": 12345,
+		"property":    5000000,
+	}}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAssetRepo(ar)
+
+	reply, _ := h.HandleCommand(context.Background(), "/portfolio", "")
+	if !strings.Contains(reply, "mutual_fund: ₹12345") || !strings.Contains(reply, "property: ₹5000000") {
+		t.Errorf("reply = %q", reply)
+	}
+	if !strings.Contains(reply, "Total: ₹5012345") {
+		t.Errorf("missing total: %q", reply)
+	}
+}
+
+func TestHandleAssetList_Empty(t *testing.T) {
+	ar := &fakeAssetRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAssetRepo(ar)
+
+	reply, _ := h.HandleCommand(context.Background(), "/asset-list", "")
+	if !strings.Contains(strings.ToLower(reply), "no assets yet") {
+		t.Errorf("reply = %q", reply)
 	}
 }

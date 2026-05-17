@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/category"
 	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/parser"
@@ -34,17 +35,28 @@ type RuleRepo interface {
 	Deactivate(ctx context.Context, id int64) error
 }
 
+type AssetRepo interface {
+	Create(ctx context.Context, a asset.Asset) (int64, error)
+	ListActive(ctx context.Context) ([]asset.Asset, error)
+	Get(ctx context.Context, id int64) (asset.Asset, error)
+	Deactivate(ctx context.Context, id int64) error
+	SetManualValue(ctx context.Context, id int64, paise int64) error
+	PortfolioBreakdown(ctx context.Context) (map[string]float64, error)
+}
+
 type Handler struct {
 	repo   Repo
 	loc    *time.Location
 	parser Parser
 	invest InvestRepo
 	rules  RuleRepo
+	assets AssetRepo
 }
 
 func (h *Handler) SetParser(p Parser)         { h.parser = p }
 func (h *Handler) SetInvestRepo(r InvestRepo) { h.invest = r }
 func (h *Handler) SetRuleRepo(r RuleRepo)     { h.rules = r }
+func (h *Handler) SetAssetRepo(r AssetRepo)   { h.assets = r }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
@@ -62,6 +74,13 @@ const helpText = `Kosha commands:
 /sip-add <amount> <day> <name>
 /sip-list — active SIP rules
 /sip-stop <id>
+/asset-add <kind> <name> <rupees>            (manual valuation)
+/asset-add-mf <scheme_code> <name> <quantity>
+/asset-add-stock <ticker> <name> <quantity>  (manual price for now)
+/asset-list — list assets with current value
+/asset-set-value <id> <rupees>
+/asset-remove <id>
+/portfolio — total portfolio value
 /help — this message`
 
 func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, error) {
@@ -84,6 +103,20 @@ func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, 
 		return h.handleSipList(ctx)
 	case "/sip-stop":
 		return h.handleSipStop(ctx, args)
+	case "/asset-add":
+		return h.handleAssetAdd(ctx, args)
+	case "/asset-add-mf":
+		return h.handleAssetAddMF(ctx, args)
+	case "/asset-add-stock":
+		return h.handleAssetAddStock(ctx, args)
+	case "/asset-list":
+		return h.handleAssetList(ctx)
+	case "/asset-set-value":
+		return h.handleAssetSetValue(ctx, args)
+	case "/asset-remove":
+		return h.handleAssetRemove(ctx, args)
+	case "/portfolio":
+		return h.handlePortfolio(ctx)
 	default:
 		return helpText, nil
 	}
