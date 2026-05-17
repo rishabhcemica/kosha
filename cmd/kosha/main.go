@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/rishabh/kosha/internal/config"
 	"github.com/rishabh/kosha/internal/db"
+	khttp "github.com/rishabh/kosha/internal/http"
 	"github.com/rishabh/kosha/internal/llm"
 	"github.com/rishabh/kosha/internal/parser"
 	"github.com/rishabh/kosha/internal/telegram"
@@ -53,7 +56,8 @@ func main() {
 		APIKey:  cfg.OpenRouterAPIKey,
 		Model:   cfg.ParserModel,
 	})
-	handler.SetParser(parser.New(llmClient, loc))
+	parserInst := parser.New(llmClient, loc)
+	handler.SetParser(parserInst)
 
 	bot, err := telegram.NewBot(cfg.TelegramBotToken, cfg.TelegramAllowedUserID, handler, log)
 	if err != nil {
@@ -61,10 +65,32 @@ func main() {
 		os.Exit(1)
 	}
 
+	smsHandler := khttp.NewSMSHandler(repo, parserInst, cfg.SMSWebhookSecret)
+	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, log)
+
 	log.Info("kosha starting")
-	if err := bot.Run(ctx); err != nil {
-		log.Error("bot run", "err", err)
-		os.Exit(1)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	var botErr, httpErr error
+	go func() {
+		defer wg.Done()
+		defer cancel()
+		botErr = bot.Run(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		defer cancel()
+		httpErr = httpServer.Run(ctx)
+	}()
+	wg.Wait()
+
+	if botErr != nil && !errors.Is(botErr, context.Canceled) {
+		log.Error("bot run", "err", botErr)
+	}
+	if httpErr != nil && !errors.Is(httpErr, context.Canceled) {
+		log.Error("http run", "err", httpErr)
 	}
 	log.Info("kosha stopped")
 }
