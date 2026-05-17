@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/rishabh/kosha/internal/category"
+	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/parser"
+	"github.com/rishabh/kosha/internal/recurring"
 	"github.com/rishabh/kosha/internal/transaction"
 )
 
@@ -21,13 +23,28 @@ type Parser interface {
 	Parse(ctx context.Context, text string, now time.Time) (parser.Result, error)
 }
 
+type InvestRepo interface {
+	Create(ctx context.Context, inv investment.Investment) (int64, error)
+	Recent(ctx context.Context, limit int) ([]investment.Investment, error)
+}
+
+type RuleRepo interface {
+	Create(ctx context.Context, rule recurring.Rule) (int64, error)
+	ListActive(ctx context.Context) ([]recurring.Rule, error)
+	Deactivate(ctx context.Context, id int64) error
+}
+
 type Handler struct {
 	repo   Repo
 	loc    *time.Location
 	parser Parser
+	invest InvestRepo
+	rules  RuleRepo
 }
 
-func (h *Handler) SetParser(p Parser) { h.parser = p }
+func (h *Handler) SetParser(p Parser)         { h.parser = p }
+func (h *Handler) SetInvestRepo(r InvestRepo) { h.invest = r }
+func (h *Handler) SetRuleRepo(r RuleRepo)     { h.rules = r }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
@@ -40,6 +57,11 @@ const helpText = `Kosha commands:
 /spend <amount> <category> [note]
 /income <amount> <category> [note]
 /list — recent transactions
+/invest <kind> <amount> <name> [qty]
+/investments — recent investments
+/sip-add <amount> <day> <name>
+/sip-list — active SIP rules
+/sip-stop <id>
 /help — this message`
 
 func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, error) {
@@ -52,6 +74,16 @@ func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, 
 		return h.recordTx(ctx, transaction.Credit, args)
 	case "/list":
 		return h.list(ctx)
+	case "/invest":
+		return h.handleInvest(ctx, args)
+	case "/investments":
+		return h.handleInvestmentsList(ctx)
+	case "/sip-add":
+		return h.handleSipAdd(ctx, args)
+	case "/sip-list":
+		return h.handleSipList(ctx)
+	case "/sip-stop":
+		return h.handleSipStop(ctx, args)
 	default:
 		return helpText, nil
 	}

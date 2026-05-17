@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/parser"
+	"github.com/rishabh/kosha/internal/recurring"
 	"github.com/rishabh/kosha/internal/transaction"
 )
 
@@ -168,5 +170,116 @@ func TestHandleFreeform_NoParserConfigured(t *testing.T) {
 	reply, _ := h.HandleFreeform(context.Background(), "spent 100 on food")
 	if !strings.Contains(strings.ToLower(reply), "/spend") {
 		t.Errorf("reply = %q, want slash-command fallback hint", reply)
+	}
+}
+
+// ---- investment / SIP fakes ----
+
+type fakeInvestRepo struct {
+	created []investment.Investment
+	recent  []investment.Investment
+}
+
+func (f *fakeInvestRepo) Create(ctx context.Context, inv investment.Investment) (int64, error) {
+	f.created = append(f.created, inv)
+	return int64(len(f.created)), nil
+}
+func (f *fakeInvestRepo) Recent(ctx context.Context, limit int) ([]investment.Investment, error) {
+	return f.recent, nil
+}
+
+type fakeRuleRepo struct {
+	created []recurring.Rule
+	active  []recurring.Rule
+	stopped []int64
+}
+
+func (f *fakeRuleRepo) Create(ctx context.Context, rule recurring.Rule) (int64, error) {
+	f.created = append(f.created, rule)
+	return int64(len(f.created)), nil
+}
+func (f *fakeRuleRepo) ListActive(ctx context.Context) ([]recurring.Rule, error) {
+	return f.active, nil
+}
+func (f *fakeRuleRepo) Deactivate(ctx context.Context, id int64) error {
+	f.stopped = append(f.stopped, id)
+	return nil
+}
+
+func TestHandleInvest_Valid(t *testing.T) {
+	ir := &fakeInvestRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetInvestRepo(ir)
+
+	reply, err := h.HandleCommand(context.Background(), "/invest", "mutual_fund 5000 Axis Bluechip 12.34")
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if !strings.Contains(strings.ToLower(reply), "recorded investment") {
+		t.Errorf("reply = %q, want 'recorded investment' phrasing", reply)
+	}
+	if len(ir.created) != 1 {
+		t.Fatalf("created = %d, want 1", len(ir.created))
+	}
+	got := ir.created[0]
+	if got.Kind != investment.MutualFund || got.Amount != 500000 || got.Name != "Axis Bluechip" || got.Quantity != 12.34 {
+		t.Errorf("created mismatch: %+v", got)
+	}
+}
+
+func TestHandleInvest_BadKind(t *testing.T) {
+	ir := &fakeInvestRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetInvestRepo(ir)
+
+	reply, _ := h.HandleCommand(context.Background(), "/invest", "moonbeams 100 X")
+	if !strings.Contains(strings.ToLower(reply), "unknown investment kind") {
+		t.Errorf("reply = %q", reply)
+	}
+	if len(ir.created) != 0 {
+		t.Errorf("created = %d, want 0", len(ir.created))
+	}
+}
+
+func TestHandleSipAdd_Valid(t *testing.T) {
+	rr := &fakeRuleRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetRuleRepo(rr)
+
+	reply, _ := h.HandleCommand(context.Background(), "/sip-add", "5000 5 Axis Bluechip")
+	if !strings.Contains(reply, "SIP added") {
+		t.Errorf("reply = %q", reply)
+	}
+	if len(rr.created) != 1 {
+		t.Fatalf("created = %d, want 1", len(rr.created))
+	}
+	got := rr.created[0]
+	if got.Amount != 500000 || got.DayOfMonth != 5 || got.Name != "Axis Bluechip" || got.InvestmentKind != investment.MutualFund {
+		t.Errorf("rule mismatch: %+v", got)
+	}
+}
+
+func TestHandleSipStop(t *testing.T) {
+	rr := &fakeRuleRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetRuleRepo(rr)
+
+	reply, _ := h.HandleCommand(context.Background(), "/sip-stop", "42")
+	if !strings.Contains(reply, "42") {
+		t.Errorf("reply = %q", reply)
+	}
+	if len(rr.stopped) != 1 || rr.stopped[0] != 42 {
+		t.Errorf("stopped = %v", rr.stopped)
+	}
+}
+
+func TestHandleSipList_Empty(t *testing.T) {
+	rr := &fakeRuleRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetRuleRepo(rr)
+
+	reply, _ := h.HandleCommand(context.Background(), "/sip-list", "")
+	if !strings.Contains(strings.ToLower(reply), "no active sips") {
+		t.Errorf("reply = %q, want 'no active sips' message", reply)
 	}
 }
