@@ -1,0 +1,106 @@
+package telegram
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rishabh/kosha/internal/category"
+	"github.com/rishabh/kosha/internal/transaction"
+)
+
+type Repo interface {
+	Create(ctx context.Context, t transaction.Transaction) (int64, error)
+	RecentByUser(ctx context.Context, limit int) ([]transaction.Transaction, error)
+}
+
+type Handler struct {
+	repo Repo
+	loc  *time.Location
+}
+
+func NewHandler(repo Repo, loc *time.Location) *Handler {
+	if loc == nil {
+		loc = time.UTC
+	}
+	return &Handler{repo: repo, loc: loc}
+}
+
+const helpText = `Kosha commands:
+/spend <amount> <category> [note]
+/income <amount> <category> [note]
+/list — recent transactions
+/help — this message`
+
+func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, error) {
+	switch cmd {
+	case "/start", "/help":
+		return helpText, nil
+	case "/spend":
+		return h.recordTx(ctx, transaction.Debit, args)
+	case "/income":
+		return h.recordTx(ctx, transaction.Credit, args)
+	case "/list":
+		return h.list(ctx)
+	default:
+		return helpText, nil
+	}
+}
+
+func (h *Handler) recordTx(ctx context.Context, dir transaction.Direction, args string) (string, error) {
+	parts := strings.SplitN(strings.TrimSpace(args), " ", 3)
+	if len(parts) < 2 {
+		return "Usage: amount category [note]", nil
+	}
+	rupees, err := strconv.ParseFloat(parts[0], 64)
+	if err != nil || rupees <= 0 {
+		return fmt.Sprintf("Amount must be a positive number, got %q", parts[0]), nil
+	}
+	cat := category.Normalize(parts[1])
+	if !category.Valid(cat) {
+		return fmt.Sprintf("Unknown category %q. Valid: %s", parts[1], strings.Join(category.All(), ", ")), nil
+	}
+	note := ""
+	if len(parts) == 3 {
+		note = parts[2]
+	}
+	tx := transaction.Transaction{
+		Amount:     int64(rupees * 100),
+		Direction:  dir,
+		Category:   cat,
+		OccurredAt: time.Now().In(h.loc),
+		Note:       note,
+		Source:     transaction.SourceTelegram,
+	}
+	if _, err := h.repo.Create(ctx, tx); err != nil {
+		return "", fmt.Errorf("repo create: %w", err)
+	}
+	verb := "Spent"
+	if dir == transaction.Credit {
+		verb = "Received"
+	}
+	return fmt.Sprintf("Recorded. %s ₹%.2f on %s.", verb, rupees, cat), nil
+}
+
+func (h *Handler) list(ctx context.Context) (string, error) {
+	rows, err := h.repo.RecentByUser(ctx, 10)
+	if err != nil {
+		return "", fmt.Errorf("repo list: %w", err)
+	}
+	if len(rows) == 0 {
+		return "No transactions yet. Try /spend 100 food snack", nil
+	}
+	var b strings.Builder
+	b.WriteString("Recent transactions:\n")
+	for _, t := range rows {
+		sign := "-"
+		if t.Direction == transaction.Credit {
+			sign = "+"
+		}
+		fmt.Fprintf(&b, "%s ₹%.2f  %s  %s  (%s)\n",
+			sign, float64(t.Amount)/100, t.Category, t.OccurredAt.In(h.loc).Format("02 Jan 15:04"), t.Note)
+	}
+	return b.String(), nil
+}
