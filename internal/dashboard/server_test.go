@@ -66,7 +66,7 @@ func newSrv(t *testing.T) *Server {
 				OccurredAt: time.Date(2026, 5, 17, 12, 0, 0, 0, time.UTC), Note: "lunch", Source: transaction.SourceTelegram},
 		}},
 		Assets: &fakeAssetRepo{
-			active: []asset.Asset{{ID: 1, Kind: asset.MutualFund, Name: "Axis", Quantity: 12.34}},
+			active:    []asset.Asset{{ID: 1, Kind: asset.MutualFund, Name: "Axis", Quantity: 12.34}},
 			breakdown: map[string]float64{"mutual_fund": 6170, "property": 50000},
 		},
 		Goals: &fakeGoalRepo{g: &goal.Goal{Kind: goal.MonthlySavings, TargetPaise: 2_000_000, Description: "save 20k"}},
