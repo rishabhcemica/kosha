@@ -624,3 +624,19 @@ func TestHandleFreeform_QueryRoutesToAnalyst(t *testing.T) {
 		t.Errorf("called = %q", an.called)
 	}
 }
+
+type fakeDigester struct{ text string }
+
+func (f *fakeDigester) Generate(ctx context.Context, now time.Time) (string, error) {
+	return f.text, nil
+}
+
+func TestHandleDigest(t *testing.T) {
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetDigester(&fakeDigester{text: "weekly digest body"})
+
+	reply, _ := h.HandleCommand(context.Background(), "/digest", "")
+	if !strings.Contains(reply, "weekly digest body") {
+		t.Errorf("reply = %q", reply)
+	}
+}

@@ -79,6 +79,7 @@ type Handler struct {
 	goals           GoalRepo
 	analyst         AnalystService
 	snapshotBuilder SnapshotBuilder
+	digester        Digester
 }
 
 func (h *Handler) SetParser(p Parser)                    { h.parser = p }
@@ -89,6 +90,7 @@ func (h *Handler) SetAnalytics(a Analytics)              { h.analytics = a }
 func (h *Handler) SetGoalRepo(r GoalRepo)                { h.goals = r }
 func (h *Handler) SetAnalyst(a AnalystService)           { h.analyst = a }
 func (h *Handler) SetSnapshotBuilder(b SnapshotBuilder)  { h.snapshotBuilder = b }
+func (h *Handler) SetDigester(d Digester)                { h.digester = d }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
@@ -120,6 +122,7 @@ const helpText = `Kosha commands:
 /goal-set <kind> <rupees> <description>
 /goal-show — show current goal
 /suggest — prescriptive recommendation toward your goal
+/digest — preview the weekly digest
 /help — this message`
 
 func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, error) {
@@ -170,6 +173,8 @@ func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, 
 		return h.handleGoalShow(ctx)
 	case "/suggest":
 		return h.handleSuggest(ctx)
+	case "/digest":
+		return h.handleDigest(ctx)
 	default:
 		return helpText, nil
 	}

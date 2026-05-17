@@ -20,3 +20,15 @@ func (h *Handler) handleSuggest(ctx context.Context) (string, error) {
 	}
 	return out, nil
 }
+
+// Digester is implemented by digest.Generator.
+type Digester interface {
+	Generate(ctx context.Context, now time.Time) (string, error)
+}
+
+func (h *Handler) handleDigest(ctx context.Context) (string, error) {
+	if h.digester == nil {
+		return "Digest not configured.", nil
+	}
+	return h.digester.Generate(ctx, time.Now().In(h.loc))
+}
