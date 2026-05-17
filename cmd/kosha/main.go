@@ -99,7 +99,7 @@ func main() {
 	handler.SetDigester(digestGen)
 
 	smsHandler := khttp.NewSMSHandler(repo, parserInst, cfg.SMSWebhookSecret)
-	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, log)
+	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, nil, log)
 
 	scheduler := recurring.NewScheduler(ruleRepo, investRepo, log)
 	mfClient := pricer.NewMFAPIClient(pricer.DefaultMFAPIBaseURL)

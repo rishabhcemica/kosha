@@ -13,12 +13,18 @@ type Server struct {
 	log *slog.Logger
 }
 
-func NewServer(addr string, sms *SMSHandler, log *slog.Logger) *Server {
+func NewServer(addr string, sms *SMSHandler, dashboard http.Handler, log *slog.Logger) *Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
 	mux.Handle("POST /webhooks/sms", sms)
+	if dashboard != nil {
+		mux.Handle("/dash/", http.StripPrefix("/dash", dashboard))
+		mux.HandleFunc("GET /dash", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/dash/", http.StatusFound)
+		})
+	}
 
 	srv := &http.Server{
 		Addr:              addr,
