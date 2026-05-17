@@ -36,6 +36,8 @@ services:
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       KOSHA_PARSER_MODEL: ${KOSHA_PARSER_MODEL:-anthropic/claude-haiku-4-5}
       KOSHA_REASONER_MODEL: ${KOSHA_REASONER_MODEL:-anthropic/claude-opus-4-7}
+      DASHBOARD_USER: ${DASHBOARD_USER}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD}
     restart: unless-stopped
 
 volumes:
