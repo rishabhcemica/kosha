@@ -14,6 +14,7 @@ import (
 	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/config"
+	"github.com/rishabh/kosha/internal/dashboard"
 	"github.com/rishabh/kosha/internal/db"
 	"github.com/rishabh/kosha/internal/digest"
 	"github.com/rishabh/kosha/internal/goal"
@@ -98,8 +99,23 @@ func main() {
 	digestGen := digest.NewGenerator(snapBuilder, analystSvc, bot, stateRepo, loc, log)
 	handler.SetDigester(digestGen)
 
+	dash, err := dashboard.New(dashboard.Options{
+		User:         cfg.DashboardUser,
+		Password:     cfg.DashboardPassword,
+		Loc:          loc,
+		Analytics:    analyticsSvc,
+		Transactions: repo,
+		Assets:       assetRepo,
+		Goals:        goalRepo,
+		Logger:       log,
+	})
+	if err != nil {
+		log.Error("dashboard init", "err", err)
+		os.Exit(1)
+	}
+
 	smsHandler := khttp.NewSMSHandler(repo, parserInst, cfg.SMSWebhookSecret)
-	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, nil, log)
+	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, dash, log)
 
 	scheduler := recurring.NewScheduler(ruleRepo, investRepo, log)
 	mfClient := pricer.NewMFAPIClient(pricer.DefaultMFAPIBaseURL)
