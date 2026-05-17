@@ -482,3 +482,39 @@ func TestHandleNetWorth(t *testing.T) {
 		t.Errorf("reply = %q, want net worth", reply)
 	}
 }
+
+func TestHandleForecast_Spending(t *testing.T) {
+	fa := &fakeAnalytics{series: []float64{1000, 1100, 900, 1200, 1000, 1100}}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalytics(fa)
+
+	reply, _ := h.HandleCommand(context.Background(), "/forecast", "spending")
+	if !strings.Contains(reply, "Next month spending") {
+		t.Errorf("reply = %q", reply)
+	}
+	if !strings.Contains(reply, "50%") || !strings.Contains(reply, "90%") {
+		t.Errorf("missing bands: %q", reply)
+	}
+}
+
+func TestHandleForecast_Invest(t *testing.T) {
+	fa := &fakeAnalytics{netWorth: 1_00_000}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalytics(fa)
+
+	reply, _ := h.HandleCommand(context.Background(), "/forecast", "invest 5")
+	if !strings.Contains(reply, "5 years") {
+		t.Errorf("reply = %q", reply)
+	}
+}
+
+func TestHandleForecast_Unknown(t *testing.T) {
+	fa := &fakeAnalytics{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetAnalytics(fa)
+
+	reply, _ := h.HandleCommand(context.Background(), "/forecast", "weather")
+	if !strings.Contains(strings.ToLower(reply), "usage") {
+		t.Errorf("reply = %q", reply)
+	}
+}

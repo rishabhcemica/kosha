@@ -137,6 +137,8 @@ func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, 
 		return h.handleCashFlow(ctx, args)
 	case "/networth":
 		return h.handleNetWorth(ctx)
+	case "/forecast":
+		return h.handleForecast(ctx, args)
 	default:
 		return helpText, nil
 	}
