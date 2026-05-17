@@ -15,6 +15,10 @@ type Config struct {
 	PostgresUser          string
 	PostgresPassword      string
 	LogLevel              string
+	OpenRouterAPIKey      string
+	OpenRouterBaseURL     string
+	ParserModel           string
+	ReasonerModel         string
 }
 
 func Load() (Config, error) {
@@ -49,6 +53,15 @@ func Load() (Config, error) {
 			return c, fmt.Errorf("%s is required", kv[0])
 		}
 	}
+
+	c.OpenRouterAPIKey = os.Getenv("OPENROUTER_API_KEY")
+	if c.OpenRouterAPIKey == "" {
+		return c, fmt.Errorf("OPENROUTER_API_KEY is required")
+	}
+	c.OpenRouterBaseURL = orDefault(os.Getenv("OPENROUTER_BASE_URL"), "https://openrouter.ai/api/v1")
+	c.ParserModel = orDefault(os.Getenv("KOSHA_PARSER_MODEL"), "anthropic/claude-haiku-4-5")
+	c.ReasonerModel = orDefault(os.Getenv("KOSHA_REASONER_MODEL"), "anthropic/claude-opus-4-7")
+
 	return c, nil
 }
 
