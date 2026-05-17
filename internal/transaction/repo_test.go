@@ -74,3 +74,94 @@ func TestRepo_CreateAndList(t *testing.T) {
 		t.Errorf("row mismatch: %+v", list[0])
 	}
 }
+
+func TestRepo_CreateIfAbsent_DedupsByHash(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pool := newTestPool(t)
+	repo := NewRepo(pool)
+
+	tx := Transaction{
+		Amount:     10000,
+		Direction:  Debit,
+		Category:   "food",
+		OccurredAt: time.Now().UTC().Truncate(time.Second),
+		Note:       "dedup test",
+		Source:     SourceTelegram,
+	}
+	hash := "abc123"
+
+	id1, created1, err := repo.CreateIfAbsent(ctx, tx, hash)
+	if err != nil {
+		t.Fatalf("first insert: %v", err)
+	}
+	if !created1 {
+		t.Fatal("expected created=true on first insert")
+	}
+
+	id2, created2, err := repo.CreateIfAbsent(ctx, tx, hash)
+	if err != nil {
+		t.Fatalf("second insert: %v", err)
+	}
+	if created2 {
+		t.Fatal("expected created=false on duplicate hash")
+	}
+	if id1 != id2 {
+		t.Fatalf("expected same id; got id1=%d id2=%d", id1, id2)
+	}
+
+	list, err := repo.RecentByUser(ctx, 10)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(list) != 1 {
+		t.Fatalf("expected 1 row, got %d", len(list))
+	}
+}
+
+func TestRepo_CreateIfAbsent_EmptyHashFallsBackToCreate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pool := newTestPool(t)
+	repo := NewRepo(pool)
+
+	tx := Transaction{
+		Amount:     20000,
+		Direction:  Credit,
+		Category:   "income",
+		OccurredAt: time.Now().UTC().Truncate(time.Second),
+		Note:       "no dedup",
+		Source:     SourceTelegram,
+	}
+
+	id1, created1, err := repo.CreateIfAbsent(ctx, tx, "")
+	if err != nil {
+		t.Fatalf("first insert: %v", err)
+	}
+	if !created1 {
+		t.Fatal("expected created=true")
+	}
+
+	id2, created2, err := repo.CreateIfAbsent(ctx, tx, "")
+	if err != nil {
+		t.Fatalf("second insert: %v", err)
+	}
+	if !created2 {
+		t.Fatal("expected created=true for empty hash")
+	}
+	if id1 == id2 {
+		t.Fatal("expected different ids for empty-hash inserts")
+	}
+
+	list, err := repo.RecentByUser(ctx, 10)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("expected 2 rows, got %d", len(list))
+	}
+}
