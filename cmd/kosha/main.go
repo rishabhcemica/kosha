@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/config"
 	"github.com/rishabh/kosha/internal/db"
@@ -56,6 +57,7 @@ func main() {
 	investRepo := investment.NewRepo(pool)
 	ruleRepo := recurring.NewRepo(pool)
 	assetRepo := asset.NewRepo(pool)
+	analyticsSvc := analytics.New(pool, assetRepo)
 	handler := telegram.NewHandler(repo, loc)
 
 	llmClient := llm.NewClient(llm.Options{
@@ -68,6 +70,7 @@ func main() {
 	handler.SetInvestRepo(investRepo)
 	handler.SetRuleRepo(ruleRepo)
 	handler.SetAssetRepo(assetRepo)
+	handler.SetAnalytics(analyticsSvc)
 
 	bot, err := telegram.NewBot(cfg.TelegramBotToken, cfg.TelegramAllowedUserID, handler, log)
 	if err != nil {
