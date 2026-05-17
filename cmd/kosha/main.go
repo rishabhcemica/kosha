@@ -10,10 +10,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rishabh/kosha/internal/analyst"
 	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/config"
 	"github.com/rishabh/kosha/internal/db"
+	"github.com/rishabh/kosha/internal/digest"
+	"github.com/rishabh/kosha/internal/goal"
 	khttp "github.com/rishabh/kosha/internal/http"
 	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/llm"
@@ -57,6 +60,8 @@ func main() {
 	investRepo := investment.NewRepo(pool)
 	ruleRepo := recurring.NewRepo(pool)
 	assetRepo := asset.NewRepo(pool)
+	goalRepo := goal.NewRepo(pool)
+	stateRepo := digest.NewStateRepo(pool)
 	analyticsSvc := analytics.New(pool, assetRepo)
 	handler := telegram.NewHandler(repo, loc)
 
@@ -66,17 +71,32 @@ func main() {
 		Model:   cfg.ParserModel,
 	})
 	parserInst := parser.New(llmClient, loc)
+
+	reasonerClient := llm.NewClient(llm.Options{
+		BaseURL: cfg.OpenRouterBaseURL,
+		APIKey:  cfg.OpenRouterAPIKey,
+		Model:   cfg.ReasonerModel,
+	})
+	analystSvc := analyst.New(reasonerClient)
+	snapBuilder := analyst.NewBuilder(analyticsSvc, goalRepo)
+
 	handler.SetParser(parserInst)
 	handler.SetInvestRepo(investRepo)
 	handler.SetRuleRepo(ruleRepo)
 	handler.SetAssetRepo(assetRepo)
 	handler.SetAnalytics(analyticsSvc)
+	handler.SetGoalRepo(goalRepo)
+	handler.SetAnalyst(analystSvc)
+	handler.SetSnapshotBuilder(snapBuilder)
 
 	bot, err := telegram.NewBot(cfg.TelegramBotToken, cfg.TelegramAllowedUserID, handler, log)
 	if err != nil {
 		log.Error("bot init", "err", err)
 		os.Exit(1)
 	}
+
+	digestGen := digest.NewGenerator(snapBuilder, analystSvc, bot, stateRepo, loc, log)
+	handler.SetDigester(digestGen)
 
 	smsHandler := khttp.NewSMSHandler(repo, parserInst, cfg.SMSWebhookSecret)
 	httpServer := khttp.NewServer(":"+cfg.HTTPPort, smsHandler, log)
@@ -88,7 +108,7 @@ func main() {
 	log.Info("kosha starting")
 
 	var wg sync.WaitGroup
-	wg.Add(4)
+	wg.Add(5)
 
 	var botErr, httpErr error
 	go func() {
@@ -110,6 +130,11 @@ func main() {
 		defer wg.Done()
 		defer cancel()
 		priceService.Loop(ctx, 24*time.Hour)
+	}()
+	go func() {
+		defer wg.Done()
+		defer cancel()
+		digestGen.Loop(ctx, 6*time.Hour)
 	}()
 	wg.Wait()
 
