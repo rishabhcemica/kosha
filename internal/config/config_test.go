@@ -12,6 +12,10 @@ func TestLoad_MissingBotToken(t *testing.T) {
 	t.Setenv("POSTGRES_DB", "d")
 	t.Setenv("POSTGRES_USER", "u")
 	t.Setenv("POSTGRES_PASSWORD", "p")
+	t.Setenv("OPENROUTER_API_KEY", "k")
+	t.Setenv("SMS_WEBHOOK_SECRET", "s")
+	t.Setenv("DASHBOARD_USER", "admin")
+	t.Setenv("DASHBOARD_PASSWORD", "hunter2")
 
 	_, err := Load()
 	if err == nil {
@@ -29,6 +33,8 @@ func TestLoad_HappyPath(t *testing.T) {
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "key")
 	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
+	t.Setenv("DASHBOARD_USER", "admin")
+	t.Setenv("DASHBOARD_PASSWORD", "hunter2")
 
 	c, err := Load()
 	if err != nil {
@@ -56,6 +62,8 @@ func TestLoad_LLMDefaults(t *testing.T) {
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "key")
 	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
+	t.Setenv("DASHBOARD_USER", "admin")
+	t.Setenv("DASHBOARD_PASSWORD", "hunter2")
 
 	c, err := Load()
 	if err != nil {
@@ -85,6 +93,8 @@ func TestLoad_MissingOpenRouterKey(t *testing.T) {
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "")
 	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
+	t.Setenv("DASHBOARD_USER", "admin")
+	t.Setenv("DASHBOARD_PASSWORD", "hunter2")
 
 	_, err := Load()
 	if err == nil {
@@ -102,6 +112,8 @@ func TestLoad_HTTPDefaults(t *testing.T) {
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "k")
 	t.Setenv("SMS_WEBHOOK_SECRET", "shh")
+	t.Setenv("DASHBOARD_USER", "admin")
+	t.Setenv("DASHBOARD_PASSWORD", "hunter2")
 
 	c, err := Load()
 	if err != nil {
@@ -125,9 +137,30 @@ func TestLoad_MissingSMSSecret(t *testing.T) {
 	t.Setenv("POSTGRES_PASSWORD", "p")
 	t.Setenv("OPENROUTER_API_KEY", "k")
 	t.Setenv("SMS_WEBHOOK_SECRET", "")
+	t.Setenv("DASHBOARD_USER", "admin")
+	t.Setenv("DASHBOARD_PASSWORD", "hunter2")
 
 	_, err := Load()
 	if err == nil {
 		t.Fatal("expected error for missing SMS_WEBHOOK_SECRET")
+	}
+}
+
+func TestLoad_MissingDashboardCreds(t *testing.T) {
+	t.Setenv("TELEGRAM_BOT_TOKEN", "abc")
+	t.Setenv("TELEGRAM_ALLOWED_USER_ID", "42")
+	t.Setenv("POSTGRES_HOST", "h")
+	t.Setenv("POSTGRES_PORT", "5432")
+	t.Setenv("POSTGRES_DB", "d")
+	t.Setenv("POSTGRES_USER", "u")
+	t.Setenv("POSTGRES_PASSWORD", "p")
+	t.Setenv("OPENROUTER_API_KEY", "k")
+	t.Setenv("SMS_WEBHOOK_SECRET", "s")
+	t.Setenv("DASHBOARD_USER", "")
+	t.Setenv("DASHBOARD_PASSWORD", "")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("expected error for missing dashboard creds")
 	}
 }

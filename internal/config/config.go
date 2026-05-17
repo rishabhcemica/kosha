@@ -21,6 +21,8 @@ type Config struct {
 	ReasonerModel         string
 	HTTPPort              string
 	SMSWebhookSecret      string
+	DashboardUser         string
+	DashboardPassword     string
 }
 
 func Load() (Config, error) {
@@ -68,6 +70,12 @@ func Load() (Config, error) {
 	c.SMSWebhookSecret = os.Getenv("SMS_WEBHOOK_SECRET")
 	if c.SMSWebhookSecret == "" {
 		return c, fmt.Errorf("SMS_WEBHOOK_SECRET is required")
+	}
+
+	c.DashboardUser = os.Getenv("DASHBOARD_USER")
+	c.DashboardPassword = os.Getenv("DASHBOARD_PASSWORD")
+	if c.DashboardUser == "" || c.DashboardPassword == "" {
+		return c, fmt.Errorf("DASHBOARD_USER and DASHBOARD_PASSWORD are required")
 	}
 
 	return c, nil
