@@ -19,6 +19,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-8080}:${HTTP_PORT:-8080}"
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID}
@@ -28,6 +30,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-info}
+      HTTP_PORT: ${HTTP_PORT:-8080}
+      SMS_WEBHOOK_SECRET: ${SMS_WEBHOOK_SECRET}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      KOSHA_PARSER_MODEL: ${KOSHA_PARSER_MODEL:-anthropic/claude-haiku-4-5}
+      KOSHA_REASONER_MODEL: ${KOSHA_REASONER_MODEL:-anthropic/claude-opus-4-7}
     restart: unless-stopped
 
 volumes:
