@@ -10,6 +10,7 @@ import (
 	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
 	"github.com/rishabh/kosha/internal/category"
+	"github.com/rishabh/kosha/internal/goal"
 	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/parser"
 	"github.com/rishabh/kosha/internal/recurring"
@@ -52,6 +53,11 @@ type Analytics interface {
 	NetWorth(ctx context.Context) (float64, error)
 }
 
+type GoalRepo interface {
+	SetActive(ctx context.Context, g goal.Goal) (int64, error)
+	GetActive(ctx context.Context) (*goal.Goal, error)
+}
+
 type Handler struct {
 	repo      Repo
 	loc       *time.Location
@@ -60,6 +66,7 @@ type Handler struct {
 	rules     RuleRepo
 	assets    AssetRepo
 	analytics Analytics
+	goals     GoalRepo
 }
 
 func (h *Handler) SetParser(p Parser)         { h.parser = p }
@@ -67,6 +74,7 @@ func (h *Handler) SetInvestRepo(r InvestRepo) { h.invest = r }
 func (h *Handler) SetRuleRepo(r RuleRepo)     { h.rules = r }
 func (h *Handler) SetAssetRepo(r AssetRepo)   { h.assets = r }
 func (h *Handler) SetAnalytics(a Analytics)   { h.analytics = a }
+func (h *Handler) SetGoalRepo(r GoalRepo)     { h.goals = r }
 
 func NewHandler(repo Repo, loc *time.Location) *Handler {
 	if loc == nil {
@@ -95,6 +103,8 @@ const helpText = `Kosha commands:
 /cashflow [n] — last n months cash flow (default 6)
 /networth — total portfolio value
 /forecast spending|cashflow|invest [years] — range forecast
+/goal-set <kind> <rupees> <description>
+/goal-show — show current goal
 /help — this message`
 
 func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, error) {
@@ -139,6 +149,10 @@ func (h *Handler) HandleCommand(ctx context.Context, cmd, args string) (string, 
 		return h.handleNetWorth(ctx)
 	case "/forecast":
 		return h.handleForecast(ctx, args)
+	case "/goal-set":
+		return h.handleGoalSet(ctx, args)
+	case "/goal-show":
+		return h.handleGoalShow(ctx)
 	default:
 		return helpText, nil
 	}

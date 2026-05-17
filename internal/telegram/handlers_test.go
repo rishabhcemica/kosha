@@ -8,6 +8,7 @@ import (
 
 	"github.com/rishabh/kosha/internal/analytics"
 	"github.com/rishabh/kosha/internal/asset"
+	"github.com/rishabh/kosha/internal/goal"
 	"github.com/rishabh/kosha/internal/investment"
 	"github.com/rishabh/kosha/internal/parser"
 	"github.com/rishabh/kosha/internal/recurring"
@@ -515,6 +516,54 @@ func TestHandleForecast_Unknown(t *testing.T) {
 
 	reply, _ := h.HandleCommand(context.Background(), "/forecast", "weather")
 	if !strings.Contains(strings.ToLower(reply), "usage") {
+		t.Errorf("reply = %q", reply)
+	}
+}
+
+type fakeGoalRepo struct {
+	set    []goal.Goal
+	active *goal.Goal
+}
+
+func (f *fakeGoalRepo) SetActive(ctx context.Context, g goal.Goal) (int64, error) {
+	f.set = append(f.set, g)
+	f.active = &g
+	f.active.ID = int64(len(f.set))
+	return f.active.ID, nil
+}
+func (f *fakeGoalRepo) GetActive(ctx context.Context) (*goal.Goal, error) {
+	return f.active, nil
+}
+
+func TestHandleGoalSet(t *testing.T) {
+	gr := &fakeGoalRepo{}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetGoalRepo(gr)
+
+	reply, _ := h.HandleCommand(context.Background(), "/goal-set", "monthly_savings 20000 save twenty per month")
+	if !strings.Contains(reply, "Goal set") {
+		t.Errorf("reply = %q", reply)
+	}
+	if len(gr.set) != 1 || gr.set[0].TargetPaise != 2_000_000 || gr.set[0].Kind != goal.MonthlySavings {
+		t.Errorf("set = %+v", gr.set)
+	}
+}
+
+func TestHandleGoalShow_None(t *testing.T) {
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetGoalRepo(&fakeGoalRepo{})
+	reply, _ := h.HandleCommand(context.Background(), "/goal-show", "")
+	if !strings.Contains(strings.ToLower(reply), "no active goal") {
+		t.Errorf("reply = %q", reply)
+	}
+}
+
+func TestHandleGoalShow_Active(t *testing.T) {
+	g := &goal.Goal{ID: 1, Kind: goal.MonthlySavings, TargetPaise: 2_000_000, Description: "savings"}
+	h := NewHandler(&fakeRepo{}, time.UTC)
+	h.SetGoalRepo(&fakeGoalRepo{active: g})
+	reply, _ := h.HandleCommand(context.Background(), "/goal-show", "")
+	if !strings.Contains(reply, "₹20000") {
 		t.Errorf("reply = %q", reply)
 	}
 }
